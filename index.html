@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>META-SHIELD // Privacy Engine — Local Metadata Sanitizer</title>
+<meta name="description" content="Strip EXIF, GPS and document metadata from images and PDFs entirely inside your browser. No uploads, no servers, no tracking.">
+<meta name="theme-color" content="#030712">
+
+<!-- Open Graph / social preview -->
+<meta property="og:title" content="META-SHIELD // Privacy Engine">
+<meta property="og:description" content="100% client-side metadata sanitizer for photos and PDFs. Nothing ever leaves your browser.">
+<meta property="og:type" content="website">
+<!-- EDIT ME: point this at a real hosted screenshot once you have one, e.g. assets/social-preview.png -->
+<meta property="og:image" content="assets/social-preview.png">
+
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+
+<!-- Layout / utility classes -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Charts (Threat Profile doughnut + Privacy Score telemetry line) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<!-- Real EXIF/GPS reader for JPG/PNG/WEBP -->
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<!-- Real PDF Info-dictionary reader/writer -->
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+</head>
+<body class="bg-app">
+
+
+<div class="bg-grid-layer"></div>
+<div class="bg-glow-violet"></div>
+<div class="bg-glow-cyan"></div>
+
+<div class="content-layer">
+
+<!-- ============ HEADER ============ -->
+<header class="sticky top-0 z-50">
+  <div class="header-bar">
+    <div class="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center font-display font-bold text-sm" style="background:linear-gradient(135deg,#8B87FF,#22D3EE); color:#030712;">MS</div>
+        <p class="font-display font-semibold text-[15px] tracking-tight text-bright">META-SHIELD <span class="font-normal text-muted">// Privacy Engine</span></p>
+      </div>
+
+      <div class="hidden md:flex items-center gap-2 panel rounded-full px-3.5 py-1.5">
+        <span class="diode"></span>
+        <span class="font-mono text-[11px] text-primary tracking-wide">100% CLIENT-SIDE ENGINE <span class="text-faint">/</span> ZERO CLOUD</span>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <!-- EDIT ME: replace with your repo URL, e.g. https://github.com/yourname/meta-shield -->
+        <a href="https://github.com/YOUR_USERNAME/meta-shield" target="_blank" rel="noopener" class="btn-ghost btn-sweep hidden sm:flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          GitHub Repo
+        </a>
+        <!-- EDIT ME: replace with your Buy Me a Coffee / Ko-fi / GitHub Sponsors link -->
+        <a href="https://www.buymeacoffee.com/YOUR_USERNAME" target="_blank" rel="noopener" class="btn-primary btn-sweep flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold">☕ Buy Me a Coffee</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB NAVIGATOR -->
+  <nav class="navbar">
+    <div class="max-w-7xl mx-auto px-6 flex items-center gap-1 overflow-x-auto scrollbar-thin">
+      <a href="#workspace" class="navtab" data-tab="workspace">01 · MAIN WORKSPACE</a>
+      <a href="#inspector" class="navtab" data-tab="inspector">02 · LIVE INSPECTOR</a>
+      <a href="#architecture" class="navtab" data-tab="architecture">03 · ARCHITECTURE &amp; AUDIT</a>
+      <a href="#enterprise" class="navtab" data-tab="enterprise">04 · ENTERPRISE</a>
+    </div>
+  </nav>
+</header>
+
+<!-- ============ 01 · MAIN WORKSPACE ============ -->
+<section id="workspace" class="max-w-7xl mx-auto px-6 pt-16 pb-16 relative">
+  <div class="text-center max-w-3xl mx-auto mb-12">
+    <div class="inline-flex items-center gap-2 panel rounded-full px-3.5 py-1.5 mb-6">
+      <span class="w-1.5 h-1.5 rounded-full" style="background:#22D3EE;"></span>
+      <span class="font-mono text-[11px] text-muted tracking-widest">EXIF · IPTC · XMP · PDF METADATA STRIPPER</span>
+    </div>
+    <h1 class="font-display font-semibold text-4xl md:text-6xl leading-[1.08] tracking-tight text-bright">
+      Sanitize Your Files<br class="hidden md:block"> Before They Leave <span class="text-cyan">Your Hands.</span>
+    </h1>
+    <p class="mt-6 text-muted text-base md:text-lg leading-relaxed">
+      Instantly strip hidden GPS location, EXIF tags, author history, and device IDs — directly inside your browser. No servers. Zero footprint.
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 max-w-6xl mx-auto">
+    <!-- DROPZONE -->
+    <div class="lg:col-span-3 flex flex-col gap-5">
+      <div id="dropzone" class="dropzone rounded-2xl p-10 md:p-12 cursor-pointer relative overflow-hidden">
+        <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+        <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+        <div id="scanLineWrap" class="absolute inset-0 pointer-events-none hidden"><div class="scan-line"></div></div>
+        <input type="file" id="fileInput" class="hidden" multiple accept=".jpg,.jpeg,.png,.pdf,.webp,.heic">
+
+        <div id="dropIdle" class="flex flex-col items-center text-center gap-4">
+          <div class="w-16 h-16 rounded-xl panel flex items-center justify-center">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8B87FF" stroke-width="1.6"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div>
+            <p class="font-display font-medium text-lg text-bright">Drag &amp; drop files here or <span class="text-cyan">click to browse</span></p>
+            <p class="font-mono text-[12px] text-faint mt-2 tracking-wide">FULL SUPPORT: JPG · PNG · WEBP · PDF &nbsp;|&nbsp; DETECTION ONLY: HEIC</p>
+          </div>
+        </div>
+
+        <div id="dropScanning" class="hidden flex-col items-center text-center gap-4">
+          <div class="w-16 h-16 rounded-xl panel flex items-center justify-center">
+            <svg class="animate-spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-opacity="0.2"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
+          </div>
+          <p class="font-mono text-sm text-primary" id="scanStatusText">ANALYZING BINARY STREAM<span class="blink-cursor"></span></p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="panel rounded-xl p-4 text-center">
+          <p class="font-display font-bold text-2xl text-bright">0</p>
+          <p class="font-mono text-[10px] text-faint tracking-widest mt-1">BYTES TO CLOUD</p>
+        </div>
+        <div class="panel rounded-xl p-4 text-center">
+          <p class="font-display font-bold text-2xl text-cyan">100%</p>
+          <p class="font-mono text-[10px] text-faint tracking-widest mt-1">LOCAL PROCESS</p>
+        </div>
+        <div class="panel rounded-xl p-4 text-center">
+          <p class="font-display font-bold text-2xl text-violet">0.0s</p>
+          <p class="font-mono text-[10px] text-faint tracking-widest mt-1">NET LATENCY</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIVE LOG CONSOLE -->
+    <div class="lg:col-span-2 panel rounded-2xl p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <p class="font-mono text-[11px] text-muted tracking-widest">PROCESS LOG</p>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full" style="background:#FB7185;"></span>
+          <span class="w-2.5 h-2.5 rounded-full" style="background:#FBBF24;"></span>
+          <span class="w-2.5 h-2.5 rounded-full" style="background:#10B981;"></span>
+        </div>
+      </div>
+      <div id="consoleLog" class="console rounded-lg p-4 font-mono text-[11.5px] flex-1 overflow-y-auto scrollbar-thin" style="height:280px;">
+        <div class="console-line"><span class="ts">[--.--s]</span><span class="msg">Engine idle. Awaiting file input<span class="blink-cursor"></span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <button id="purgeBtnTop" disabled class="btn-primary btn-sweep w-full max-w-6xl mx-auto mt-5 font-display font-semibold rounded-xl py-4 text-sm tracking-wide flex items-center justify-center gap-2">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 6v6c0 5.25 3.6 9.75 9 11 5.4-1.25 9-5.75 9-11V6l-9-4Z"/><path d="m9 12 2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    PURGE ALL METADATA &amp; DOWNLOAD
+  </button>
+  <a id="downloadReady" href="#" class="hidden text-center font-mono text-[11px] text-cyan mt-3 block max-w-6xl mx-auto">✓ Clean file ready — click above to save</a>
+</section>
+
+<!-- ============ PLATFORM AT A GLANCE (Synerise-style stat grid) ============ -->
+<section class="max-w-7xl mx-auto px-6 py-14">
+  <div class="max-w-2xl mb-10">
+    <p class="font-mono text-[11px] text-cyan tracking-widest mb-3">// ENGINE FACTS</p>
+    <h2 class="font-display font-semibold text-3xl md:text-4xl tracking-tight text-bright">Built Different. Built To Stay Local.</h2>
+    <p class="text-muted mt-3 leading-relaxed">No third-party AI, no upload pipeline, no vendor lock-in — everything below runs on the device in front of you.</p>
+  </div>
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">ZERO UPLOAD PIPELINE</p>
+      <p class="stat-number text-4xl text-bright"><span class="count-up" data-target="0" data-suffix="">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">BYTES SENT TO A SERVER</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">FULLY IN-BROWSER</p>
+      <p class="stat-number text-4xl text-cyan"><span class="count-up" data-target="100" data-suffix="%">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">LOCAL PROCESSING</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">FORMAT COVERAGE</p>
+      <p class="stat-number text-4xl text-violet"><span class="count-up" data-target="5" data-suffix="">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">SUPPORTED FILE TYPES</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">METADATA CATEGORIES</p>
+      <p class="stat-number text-4xl text-green"><span class="count-up" data-target="12" data-suffix="+">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">EXIF / IPTC / XMP TAG GROUPS</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">OPEN FOR AUDIT</p>
+      <p class="stat-number text-4xl text-bright"><span class="count-up" data-target="100" data-suffix="%">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">OPEN-SOURCE CODEBASE</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">NO ACCOUNTS</p>
+      <p class="stat-number text-4xl text-cyan"><span class="count-up" data-target="0" data-suffix="">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">SIGN-UPS REQUIRED</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">RESPONSE TIME</p>
+      <p class="stat-number text-4xl text-violet">&lt;<span class="count-up" data-target="50" data-suffix="">0</span></p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">MS PER FILE (TYPICAL)</p>
+    </div>
+    <div class="stat-tile panel rounded-2xl p-6">
+      <p class="stat-eyebrow mb-3">LICENSE</p>
+      <p class="stat-number text-4xl text-green">MIT</p>
+      <p class="font-mono text-[11px] text-faint tracking-widest mt-2">FREE FOR COMMERCIAL USE</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 · LIVE INSPECTOR ============ -->
+<section id="inspector" class="max-w-7xl mx-auto px-6 py-16">
+  <div class="max-w-2xl mb-10">
+    <p class="font-mono text-[11px] text-cyan tracking-widest mb-3">// 02 · LIVE INSPECTOR</p>
+    <h2 class="font-display font-semibold text-3xl md:text-4xl tracking-tight text-bright">Metadata &amp; Risk Telemetry</h2>
+    <p class="text-muted mt-3 leading-relaxed">Live charts built from the file currently loaded in the workspace. Upload a file above to populate real readings.</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 mb-6">
+    <div class="lg:col-span-2 panel rounded-2xl p-6">
+      <p class="font-display font-semibold text-sm tracking-wide text-bright mb-1">THREAT PROFILE</p>
+      <p class="font-mono text-[10.5px] text-faint mb-4">EXPOSURE BY METADATA CATEGORY</p>
+      <div class="relative" style="height:220px;"><canvas id="threatChart"></canvas></div>
+      <div id="threatLegend" class="grid grid-cols-2 gap-x-3 gap-y-2 mt-5 font-mono text-[10.5px]"></div>
+    </div>
+
+    <div class="lg:col-span-3 panel rounded-2xl p-6 flex flex-col">
+      <div class="flex items-center justify-between mb-1">
+        <p class="font-display font-semibold text-sm tracking-wide text-bright">PRIVACY SCORE — LIVE TELEMETRY</p>
+        <span id="privacyScoreBig" class="font-display font-bold text-2xl text-red">0%</span>
+      </div>
+      <p class="font-mono text-[10.5px] text-faint mb-4">SIMULATED SIGNAL · UPDATES ON SCAN &amp; PURGE</p>
+      <div class="relative flex-1" style="min-height:200px;"><canvas id="privacyChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- BEFORE / AFTER INSPECTOR -->
+  <div class="panel rounded-2xl p-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+      <div>
+        <p class="font-display font-semibold text-sm tracking-wide text-bright">INTERACTIVE METADATA INSPECTOR</p>
+        <p id="fileNameLabel" class="font-mono text-[11px] text-faint mt-1">— no file loaded —</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="toggleLabelBefore" class="font-mono text-[11px] text-primary tracking-wide">BEFORE</span>
+        <div id="beforeAfterToggle" class="toggle"><div class="knob"></div></div>
+        <span id="toggleLabelAfter" class="font-mono text-[11px] text-faint tracking-wide">AFTER PURGE</span>
+      </div>
+    </div>
+    <div class="overflow-x-auto scrollbar-thin">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="font-mono text-[10px] text-faint tracking-widest border-b" style="border-color:#334155;">
+            <th class="pb-2 font-normal">FIELD</th>
+            <th class="pb-2 font-normal">VALUE</th>
+            <th class="pb-2 font-normal text-right">EXPOSURE</th>
+          </tr>
+        </thead>
+        <tbody id="metaTableBody" class="font-mono text-[12.5px]">
+          <tr><td class="py-4 text-faint" colspan="3">Awaiting file upload…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHY METADATA IS DANGEROUS ============ -->
+<section class="max-w-7xl mx-auto px-6 py-6">
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <div class="panel rounded-2xl p-7 card-hover">
+      <div class="w-11 h-11 rounded-lg panel flex items-center justify-center mb-5">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8B87FF" stroke-width="1.7"><path d="M12 22s8-7.5 8-13a8 8 0 1 0-16 0c0 5.5 8 13 8 13Z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      </div>
+      <p class="font-display font-semibold text-[15px] mb-2 text-bright">Photos &amp; GPS</p>
+      <p class="text-muted text-[13.5px] leading-relaxed">Removes exact coordinates embedded in phone photos — the ones that quietly point straight to your front door.</p>
+    </div>
+    <div class="panel rounded-2xl p-7 card-hover">
+      <div class="w-11 h-11 rounded-lg panel flex items-center justify-center mb-5">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.7"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+      </div>
+      <p class="font-display font-semibold text-[15px] mb-2 text-bright">PDF &amp; Corporate Docs</p>
+      <p class="text-muted text-[13.5px] leading-relaxed">Erases authors, software builds, and revision history from contracts and proposals before they reach a client's inbox.</p>
+    </div>
+    <div class="panel rounded-2xl p-7 card-hover">
+      <div class="w-11 h-11 rounded-lg panel flex items-center justify-center mb-5">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="1.7"><path d="M12 3 4 6v6c0 5 3.4 9 8 10 4.6-1 8-5 8-10V6l-8-3Z"/><path d="M9 12.5 11 14.5 15.5 10"/></svg>
+      </div>
+      <p class="font-display font-semibold text-[15px] mb-2 text-bright">Security Compliance</p>
+      <p class="text-muted text-[13.5px] leading-relaxed">Helps prevent accidental personal-data leaks in shared files — supporting GDPR / RODO handling obligations.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 · ARCHITECTURE & AUDIT ============ -->
+<section id="architecture" class="max-w-7xl mx-auto px-6 py-16">
+  <div class="max-w-2xl mb-12">
+    <p class="font-mono text-[11px] text-cyan tracking-widest mb-3">// 03 · ARCHITECTURE &amp; AUDIT</p>
+    <h2 class="font-display font-semibold text-3xl md:text-4xl tracking-tight text-bright">How Data Stays In Your Browser</h2>
+    <p class="text-muted mt-3 leading-relaxed">Click a stage to inspect what happens to your file at that point in the pipeline. Nothing here ever touches a network socket.</p>
+  </div>
+
+  <div class="panel rounded-2xl p-8 md:p-10 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 relative">
+      <div class="hidden md:block absolute top-6 left-[12.5%] right-[12.5%] step-line"><div class="flow-dot"></div></div>
+
+      <div class="stage-btn relative flex flex-col items-center text-center gap-3 panel rounded-xl p-4 border" data-stage="0" style="border-color:transparent;">
+        <div class="w-12 h-12 rounded-full panel-strong flex items-center justify-center font-mono text-xs text-violet relative z-10">01</div>
+        <p class="font-display font-medium text-sm text-bright">Input File</p>
+        <p class="text-muted text-[12px] leading-relaxed">Selected via drag-drop, read as raw bytes.</p>
+      </div>
+      <div class="stage-btn relative flex flex-col items-center text-center gap-3 panel rounded-xl p-4 border" data-stage="1" style="border-color:transparent;">
+        <div class="w-12 h-12 rounded-full panel-strong flex items-center justify-center font-mono text-xs text-violet relative z-10">02</div>
+        <p class="font-display font-medium text-sm text-bright">In-Browser Parsing</p>
+        <p class="text-muted text-[12px] leading-relaxed">Loaded into a JS <span class="font-mono text-primary">Blob</span> / <span class="font-mono text-primary">ArrayBuffer</span>, never leaving the tab.</p>
+      </div>
+      <div class="stage-btn relative flex flex-col items-center text-center gap-3 panel rounded-xl p-4 border" data-stage="2" style="border-color:transparent;">
+        <div class="w-12 h-12 rounded-full panel-strong flex items-center justify-center font-mono text-xs text-cyan relative z-10">03</div>
+        <p class="font-display font-medium text-sm text-bright">Tree Stripping</p>
+        <p class="text-muted text-[12px] leading-relaxed">Metadata segments and object trees are located and removed byte-by-byte.</p>
+      </div>
+      <div class="stage-btn relative flex flex-col items-center text-center gap-3 panel rounded-xl p-4 border" data-stage="3" style="border-color:transparent;">
+        <div class="w-12 h-12 rounded-full panel-strong flex items-center justify-center font-mono text-xs text-green relative z-10">04</div>
+        <p class="font-display font-medium text-sm text-bright">Clean Output</p>
+        <p class="text-muted text-[12px] leading-relaxed">A sanitized file is reassembled and offered as a local download.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 mb-6">
+    <div class="lg:col-span-3 panel rounded-2xl p-6">
+      <p class="font-mono text-[10px] text-faint tracking-widest mb-2">AUDIT DETAIL</p>
+      <p id="stageDetail" class="font-mono text-[13px] text-primary leading-relaxed">
+        Select a stage above to view its audit note. All four steps run synchronously in a single tab context — no fetch(), no XHR, no WebSocket calls are made at any point in this pipeline.
+      </p>
+    </div>
+
+    <!-- API / PROCESS CONSOLE — Synerise-style call log, all local, no network -->
+    <div class="lg:col-span-2 api-console rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <p class="font-mono text-[10.5px] text-faint tracking-widest">RUNTIME CALL LOG</p>
+        <span class="status-pill" style="background:rgba(16,185,129,0.15); color:#10B981; border:1px solid rgba(16,185,129,0.3);">0 NETWORK CALLS</span>
+      </div>
+      <div class="api-row"><span class="api-method m-read">READ</span><span class="api-path">File.arrayBuffer()</span><span class="api-status">local</span></div>
+      <div class="api-row"><span class="api-method m-parse">PARSE</span><span class="api-path">exif.walk(offset)</span><span class="api-status">local</span></div>
+      <div class="api-row"><span class="api-method m-parse">PARSE</span><span class="api-path">pdf.objectTree()</span><span class="api-status">local</span></div>
+      <div class="api-row"><span class="api-method m-strip">STRIP</span><span class="api-path">tags.remove(gps, ids)</span><span class="api-status">local</span></div>
+      <div class="api-row"><span class="api-method m-write">WRITE</span><span class="api-path">Blob.assemble()</span><span class="api-status">local</span></div>
+      <div class="api-row"><span class="api-method m-write">WRITE</span><span class="api-path">URL.createObjectURL()</span><span class="api-status">local</span></div>
+    </div>
+  </div>
+
+  <!-- COMPARISON TABLE -->
+  <div class="panel rounded-2xl p-6 overflow-x-auto scrollbar-thin">
+    <p class="font-mono text-[10px] text-faint tracking-widest mb-4">META-SHIELD VS. THE ALTERNATIVES</p>
+    <table class="cmp-table">
+      <thead>
+        <tr>
+          <th>CAPABILITY</th>
+          <th>CLOUD UPLOAD TOOLS</th>
+          <th>DESKTOP SOFTWARE</th>
+          <th class="cmp-highlight-head">META-SHIELD</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>File leaves your device</td><td>Yes</td><td>No</td><td class="cmp-highlight">No</td>
+        </tr>
+        <tr>
+          <td>Install / setup required</td><td>No</td><td>Yes</td><td class="cmp-highlight">No</td>
+        </tr>
+        <tr>
+          <td>Works offline</td><td>No</td><td>Yes</td><td class="cmp-highlight">Yes</td>
+        </tr>
+        <tr>
+          <td>Source is auditable</td><td>Rarely</td><td>Rarely</td><td class="cmp-highlight">Yes — MIT</td>
+        </tr>
+        <tr>
+          <td>Cost</td><td>Freemium / paid tiers</td><td>One-time / license</td><td class="cmp-highlight">Free</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 04 · ENTERPRISE ============ -->
+<section id="enterprise" class="max-w-7xl mx-auto px-6 py-16">
+  <div class="max-w-2xl mb-10">
+    <p class="font-mono text-[11px] text-cyan tracking-widest mb-3">// 04 · ENTERPRISE</p>
+    <h2 class="font-display font-semibold text-3xl md:text-4xl tracking-tight text-bright">Need Local Metadata Sanitization in Your Enterprise Infrastructure?</h2>
+    <p class="text-muted mt-3 leading-relaxed">Deploy META-SHIELD as a self-hosted, air-gapped build inside your own network — no external calls, full audit trail, your branding.</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+    <!-- mock console panel -->
+    <div class="lg:col-span-3 mock-console rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-5">
+        <p class="font-mono text-[11px] text-muted tracking-widest">DEPLOYMENT CONSOLE — PREVIEW</p>
+        <span class="status-pill" style="background:rgba(16,185,129,0.15); color:#10B981; border:1px solid rgba(16,185,129,0.3);">● OPERATIONAL</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">Environment</span>
+        <span class="font-mono text-[12.5px] text-primary">On-Premise / Air-Gapped VPC</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">Processing nodes</span>
+        <span class="font-mono text-[12.5px] text-primary">3 / 3 online</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">Outbound network calls</span>
+        <span class="font-mono text-[12.5px] text-green">0 (verified)</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">Branding</span>
+        <span class="font-mono text-[12.5px] text-primary">White-label / Custom domain</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">SLA tier</span>
+        <span class="font-mono text-[12.5px] text-primary">Enterprise — 99.95%</span>
+      </div>
+      <div class="mock-row">
+        <span class="font-mono text-[12.5px] text-muted">Audit export</span>
+        <span class="font-mono text-[12.5px] text-primary">JSON / SIEM-compatible</span>
+      </div>
+    </div>
+
+    <!-- CTA panel -->
+    <div class="lg:col-span-2 panel-strong rounded-2xl p-7 flex flex-col justify-between">
+      <div>
+        <p class="font-display font-semibold text-lg mb-2 text-bright">Custom Enterprise Build</p>
+        <p class="text-muted text-[13.5px] leading-relaxed">White-label deployment, custom integration with your document pipeline, and a dedicated engineering contact for regulated teams.</p>
+        <ul class="mt-5 space-y-2.5">
+          <li class="flex items-center gap-2 font-mono text-[12px] text-primary"><span class="text-green">✓</span> Self-hosted / air-gapped option</li>
+          <li class="flex items-center gap-2 font-mono text-[12px] text-primary"><span class="text-green">✓</span> API &amp; batch-processing hooks</li>
+          <li class="flex items-center gap-2 font-mono text-[12px] text-primary"><span class="text-green">✓</span> Custom branding &amp; domain</li>
+          <li class="flex items-center gap-2 font-mono text-[12px] text-primary"><span class="text-green">✓</span> Dedicated audit &amp; compliance export</li>
+        </ul>
+      </div>
+      <button id="requestBuildBtn" class="btn-primary btn-sweep w-full mt-6 font-display font-semibold rounded-xl py-3.5 text-sm tracking-wide">
+        Request Custom Build →
+      </button>
+      <p id="requestConfirm" class="hidden font-mono text-[11px] text-green mt-3 text-center">✓ Noted — this is a demo action. Wire this button to your contact form.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TRUST QUOTE ============ -->
+<section class="max-w-4xl mx-auto px-6 py-10">
+  <div class="panel-strong rounded-2xl p-8 md:p-10 text-center">
+    <span class="quote-mark">"</span>
+    <p class="font-display text-lg md:text-xl text-primary leading-relaxed -mt-4">
+      The only privacy tool I trust with client contracts is the one that never asks me to upload them in the first place.
+    </p>
+    <p class="font-mono text-[11px] text-faint tracking-widest mt-5">— A SECURITY-CONSCIOUS FREELANCE ENGINEER</p>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="border-t mt-10 divider">
+  <div class="max-w-7xl mx-auto px-6 py-14">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
+      <div class="panel rounded-2xl p-7 lg:col-span-2">
+        <p class="font-display font-semibold text-lg mb-2 text-bright">Open Source, By Design</p>
+        <p class="text-muted text-[13.5px] leading-relaxed max-w-xl">Built for privacy advocates worldwide. 100% free and open for public audit — inspect every line, verify no network calls are made, fork it, self-host it.</p>
+        <div class="flex flex-wrap gap-3 mt-5">
+          <!-- EDIT ME: same three links as the header, repeated in the footer -->
+          <a href="https://github.com/YOUR_USERNAME/meta-shield" target="_blank" rel="noopener" class="btn-ghost btn-sweep flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium">GitHub</a>
+          <a href="https://www.buymeacoffee.com/YOUR_USERNAME" target="_blank" rel="noopener" class="btn-ghost btn-sweep flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium">☕ Coffee Donation</a>
+          <a href="https://github.com/YOUR_USERNAME" target="_blank" rel="noopener" class="btn-ghost btn-sweep flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium">Author Info</a>
+          <span class="flex items-center gap-2 font-mono text-[11px] text-faint rounded-lg px-3.5 py-2" style="border:1px solid #334155;">MIT LICENSE</span>
+        </div>
+      </div>
+      <div class="panel-strong rounded-2xl p-7">
+        <p class="font-display font-semibold text-lg mb-2 text-bright">Questions about deployment?</p>
+        <p class="text-muted text-[13.5px] leading-relaxed">Jump to the Enterprise section above for infrastructure details, or reach out directly via GitHub.</p>
+        <a href="#enterprise" class="inline-block mt-5 font-mono text-[12px] text-cyan hover:underline">View enterprise options →</a>
+      </div>
+    </div>
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-6 border-t divider">
+      <p class="font-mono text-[11px] text-faint">© 2026 META-SHIELD. No cookies. No analytics. No tracking. No exceptions.</p>
+      <div class="flex items-center gap-2">
+        <span class="diode"></span>
+        <span class="font-mono text-[11px] text-muted">ENGINE STATUS: IDLE</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</div><!-- /content-layer -->
+<!-- Metadata engine must load before app.js, which consumes window.MetaEngine -->
+<script src="js/metadata-engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

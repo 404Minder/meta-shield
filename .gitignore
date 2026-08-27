@@ -1,0 +1,12 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor folders
+.vscode/
+.idea/
+
+# Local test artifacts, if you ever add tooling
+node_modules/
+dist/
+*.log
